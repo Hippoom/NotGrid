@@ -2,6 +2,8 @@
 -- Creating Frames --
 ---------------------
 
+local L = AceLibrary("AceLocale-2.2"):new("NotGrid")
+
 function NotGrid:CreateFrames()
 	self.Container = self:CreateContainerFrame()
 	for i=1,40 do
@@ -644,9 +646,9 @@ function NotGrid:UNIT_MAIN(unitid)
 			f.powerbar:SetValue(currpower)
 
 			if UnitIsDead(unitid) then
-				self:UnitHealthZero(f, "Вмер", shortname)
+				self:UnitHealthZero(f, L["Dead"], shortname)
 			elseif UnitIsGhost(unitid) or (deficit >= maxhealth) then
-				self:UnitHealthZero(f, "Дух", shortname)
+				self:UnitHealthZero(f, L["Ghost"], shortname)
 			elseif currhealth/maxhealth*100 <= self.o.healththreshhold then
 				local deficittext
 				if deficit > 999 then
@@ -681,7 +683,7 @@ function NotGrid:UNIT_MAIN(unitid)
 				f.incres:Hide()
 			end
 		else
-			self:UnitHealthZero(f, "Офл", shortname)
+			self:UnitHealthZero(f, L["Offline"], shortname)
 		end
 	end
 end

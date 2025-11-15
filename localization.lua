@@ -3,6 +3,7 @@ local L = AceLibrary("AceLocale-2.2"):new("NotGrid")
 L:RegisterTranslations("enUS", function() return {
 ["Dead"] = true,
 ["Ghost"] = true,
+["Offline"] = true,
 ["Scroll Me!"] = true,
 
 ["Unit Width"] = true,
@@ -102,6 +103,7 @@ L:RegisterTranslations("enUS", function() return {
 L:RegisterTranslations("ruRU", function() return {
 ["Dead"] = "Мертв",
 ["Ghost"] = "Призрак",
+["Offline"] = "Офл",
 ["Scroll Me!"] = "Прокрути меня!",
 
 ["Unit Width"] = "Ширина окон",

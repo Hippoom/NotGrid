@@ -247,7 +247,7 @@ function NotGrid:UNIT_MAIN(unitid)
 				f.incres:Hide()
 			end
 		else
-			self:UnitHealthZero(f, "Offline", shortname)
+			self:UnitHealthZero(f, L["Offline"], shortname)
 		end
 	end
 end
