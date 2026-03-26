@@ -1,6 +1,7 @@
 local L = AceLibrary("AceLocale-2.2"):new("NotGrid")
 NotGrid = AceLibrary("AceAddon-2.0"):new("AceEvent-2.0")
 NotGridOptions = {} -- After the addon is fully initialized WoW will fill this up with its saved variables if any
+-- NotGridProfiles will be initialized safely in OnEnable after saved variables are loaded
 
 function NotGrid:OnInitialize()
 	self.HealComm = AceLibrary("HealComm-1.0")
@@ -20,6 +21,11 @@ function NotGrid:OnInitialize()
 end
 
 function NotGrid:OnEnable()
+	-- Initialize profiles after saved variables are loaded
+	if not NotGridProfiles then
+		NotGridProfiles = {}
+	end
+	
 	self.o = NotGridOptions -- Need to wait for addon to be fully initialized and saved variables loaded before I set this
 	self:SetDefaultOptions() -- if NotGridOptions is empty(no saved variables) this will fill it up with defaults
 	self:DoDropDown()
@@ -35,7 +41,6 @@ function NotGrid:OnEnable()
 	end
 	--
 	self:RegisterEvent("PLAYER_ENTERING_WORLD")
-	self:RegisterEvent("CHAT_MSG_ADDON")
 	self:RegisterEvent("ZONE_CHANGED_NEW_AREA","UpdateProximityMapVars")
 	self:RegisterEvent("PARTY_MEMBERS_CHANGED","BlizzFrameHandler")
 	self:RegisterEvent("RAID_ROSTER_UPDATE","BlizzFrameHandler")
@@ -52,7 +57,42 @@ function NotGrid:OnEnable()
 	--Proximity
 	self:RegisterEvent("NG_UNIT_PROXIMITY","UNIT_PROXIMITY")
 	self:ScheduleRepeatingEvent("NG_UNIT_PROXIMITY", self.o.proximityrate)
+	-- Stats changes
+	self:RegisterEvent("UNIT_STATS", "UNIT_MAIN")
+	-- Aura changes (for druid forms)
+	self:RegisterEvent("UNIT_AURA", "UNIT_MAIN")
 end
+
+function NotGrid:UNIT_RAID_TARGET(unitid)
+	local o = self.o
+
+	if not o.showraidicon then return end
+
+	local f = self.UnitFrames[unitid]
+	if o.configmode then
+		unitid = "player"
+	end
+
+	if f and UnitExists(unitid) then
+		local raidIcon = UnitName(unitid) and GetRaidTargetIndex(unitid)
+		if o.configmode then
+			local id = string.sub(f.unit, -1)
+			id = tonumber(id)
+			if not id then id = 1 end
+			if id == 0 then id = 1 end
+			if id > 8 then id = 8 end
+			raidIcon = id
+		end
+		if raidIcon then
+			SetRaidTargetIconTexture(f.raidicon.texture, raidIcon)
+			f.raidicon:Show()
+		else
+			f.raidicon:Hide()
+		end
+	end
+
+end
+
 
 ---------------
 -- UNIT_MAIN -- Handles the healthbar, healthtext, healcommbar, healcommtext, ressurection, nametext, classcolor..
@@ -114,6 +154,32 @@ function NotGrid:UNIT_MAIN(unitid)
 		f.powerbar:SetStatusBarColor(pcolor.r, pcolor.g, pcolor.b)
 		if o.colorpowerbarbgbytype then
 			f.powerbar.bgtex:SetVertexColor(pcolor.r, pcolor.g, pcolor.b)
+		end
+
+		-- Set role icon
+		local role = self:GetPlayerRole(unitid)
+		if role == "TANK" then
+			f.roleIcon.texture:SetTexture("Interface\\AddOns\\NotGrid\\media\\tank2")
+			if self.Banzai:GetUnitAggroByUnitId(unitid) then
+				-- f.roleIcon.border.texture:SetVertexColor(0.8, 0.2, 0.2, 1) -- Красная подсветка для танков под аггро
+			else
+				-- f.roleIcon.texture:SetVertexColor(0.2, 0.2, 0.2, 1) -- Черная подсветка для танков без аггро
+			end
+			f.roleIcon:Show()
+		elseif role == "HEALER" then
+			f.roleIcon.texture:SetTexture("Interface\\AddOns\\NotGrid\\media\\healer2")
+			if self.Banzai:GetUnitAggroByUnitId(unitid) then
+				f.roleIcon.texture:SetVertexColor(0.8, 0.2, 0.2, 1) -- Красная подсветка для танков под аггро
+			else
+				f.roleIcon.texture:SetVertexColor(0.2, 0.8, 0.2, 1) -- Зеленая подсветка для хилов
+			end
+			f.roleIcon:Show()
+		elseif role == "DPS" then
+			-- f.roleIcon.texture:SetTexture("Interface\\AddOns\\NotGrid\\media\\damage2")
+			-- f.roleIcon:Show()
+			f.roleIcon:Hide()
+		else
+			f.roleIcon:Hide()
 		end
 
 		if UnitIsConnected(unitid) then
@@ -181,7 +247,7 @@ function NotGrid:UNIT_MAIN(unitid)
 				f.incres:Hide()
 			end
 		else
-			self:UnitHealthZero(f, "Offline", shortname)
+			self:UnitHealthZero(f, L["Offline"], shortname)
 		end
 	end
 end
@@ -320,6 +386,55 @@ end
 -- On Unit Click --
 -------------------
 
+local _, playerClass = UnitClass("player")
+local has_unitxp = pcall(UnitXP, "inSight", "player", "player")
+local has_pepo_nam = pcall(GetCVar, "NP_QueueCastTimeSpells")
+
+local hasUnitBuff = function(unit)
+	local i = 1
+	local hasRejuv = false
+	local hasRegrowth = false
+	local hasCurse = false
+	local hasPoison = false
+	local hasAbolish = false
+	while true do
+		NotGrid.Gratuity:SetUnitBuff(unit, i)
+		local buffName = NotGrid.Gratuity:GetLine(1, false)
+		local buffType = NotGrid.Gratuity:GetLine(1, true)
+		if not buffName then
+			break
+		end
+
+		if string.find(buffName, 'Rejuvenation') then
+			hasRejuv = true
+		elseif string.find(buffName, 'Regrowth') then
+			hasRegrowth = true
+		elseif string.find(buffName, 'Abolish Poison') then
+			hasAbolish = true
+		end
+
+		if buffType == 'Curse' then
+			hasCurse = true
+		elseif buffType == 'Poison' then
+			hasPoison = true
+		end
+
+		if buffName and string.find(buffName, name) then
+			return true
+		end
+		i = i + 1
+	end
+	return hasRejuv, hasRegrowth, hasAbolish, hasCurse, hasPoison
+end
+
+local castSpell = function(spell, unit)
+	if has_pepo_nam then
+		QueueSpellByName(spell, unit)
+	else
+		CastSpellByName(spell, unit)
+	end
+end
+
 function NotGrid:ClickHandle(button)
 	if button == "RightButton" and SpellIsTargeting() then
 		SpellStopTargeting()
@@ -333,14 +448,18 @@ function NotGrid:ClickHandle(button)
 		else
 			TargetUnit(this.unit)
 		end
-	else --Thanks Luna :^)
-		local name = UnitName(this.unit)
-		local id = string.sub(this.unit,5)
-		local unit = this.unit
-		local menuFrame = FriendsDropDown
-		menuFrame.displayMode = "MENU"
-		menuFrame.initialize = function() UnitPopup_ShowMenu(getglobal(UIDROPDOWNMENU_OPEN_MENU), "PARTY", unit, name, id) end
-		ToggleDropDownMenu(1, nil, FriendsDropDown, "cursor")
+	elseif button == "RightButton" then
+		if IsControlKeyDown() then
+			ToggleFriendsFrame(4) -- Открываем окно рейда (4 - это индекс для рейда)
+		else
+			local name = UnitName(this.unit)
+			local id = string.sub(this.unit,5)
+			local unit = this.unit
+			local menuFrame = FriendsDropDown
+			menuFrame.displayMode = "MENU"
+			menuFrame.initialize = function() UnitPopup_ShowMenu(getglobal(UIDROPDOWNMENU_OPEN_MENU), "PARTY", unit, name, id) end
+			ToggleDropDownMenu(1, nil, FriendsDropDown, "cursor")
+		end
 	end
 end
 
@@ -401,11 +520,33 @@ end
 
 -- Healcomm
 
-function NotGrid:HealCommHandler(name) -- be nice if it sent us the unitid instead
-	local unitid = self.RosterLib:GetUnitIDFromName(name)
-	self:UNIT_MAIN(unitid)
-	if self.IdenticalUnits[unitid] then
-		self:UNIT_MAIN(self.IdenticalUnits[unitid])
+function NotGrid:HealCommHandler(name)
+	-- Find unitid for the name
+	local unitid
+	if name == UnitName("player") then
+		unitid = "player"
+	else
+		for i=1,40 do
+			if UnitExists("raid"..i) and UnitName("raid"..i) == name then
+				unitid = "raid"..i
+				break
+			end
+		end
+		if not unitid then
+			for i=1,4 do
+				if UnitExists("party"..i) and UnitName("party"..i) == name then
+					unitid = "party"..i
+					break
+				end
+			end
+		end
+	end
+	
+	if unitid then
+		self:UNIT_MAIN(unitid)
+		if self.IdenticalUnits[unitid] then
+			self:UNIT_MAIN(self.IdenticalUnits[unitid])
+		end
 	end
 end
 
@@ -459,10 +600,12 @@ function NotGrid:RosterLib_UnitChanged(unitid, name, class, subgroup, rank, oldn
 		self:UNIT_MAIN(unitid)
 		self:UNIT_BORDER(unitid)
 		self:UNIT_AURA(unitid)
+		self:UNIT_RAID_TARGET(unitid)
 		if self.IdenticalUnits[unitid] then
 			self:UNIT_MAIN(self.IdenticalUnits[unitid])
 			self:UNIT_BORDER(self.IdenticalUnits[unitid])
 			self:UNIT_AURA(self.IdenticalUnits[unitid])
+			self:UNIT_RAID_TARGET(self.IdenticalUnits[unitid])
 		end
 	end
 end
@@ -482,13 +625,13 @@ function NotGrid:PLAYER_ENTERING_WORLD() -- when they login,reloadui,or zone in/
 	end
 	self:UpdateProximityMapVars() -- zoning into an instance won't trigger a zonechange event if the outdoors name is the same name as the indoors. This ensures the vars update.
 	self:BlizzFrameHandler()
-end
-
-function NotGrid:CHAT_MSG_ADDON()
-	if arg1 == "NotGrid" and self.o.versionchecking then
-		if tonumber(arg2) > self.o.version and not self.versionalreadyshown then
-			DEFAULT_CHAT_FRAME:AddMessage("|cff0ccca6NotGrid:|r A newer version may be available.")
-			self.versionalreadyshown = true
+	
+	-- Update all raid units
+	if GetNumRaidMembers() > 0 then
+		for i=1,40 do
+			if UnitExists("raid"..i) then
+				self:UNIT_MAIN("raid"..i)
+			end
 		end
 	end
 end
@@ -502,4 +645,64 @@ function NotGrid:BlizzFrameHandler() -- called by PLAYER_ENTERING_WORLD,PARTY_ME
 			getglobal("PartyMemberFrame"..i):Hide();
 		end
 	end
+end
+
+function NotGrid:GetPlayerRole(unitId)
+	local role = "DPS" -- Default role
+	local _, unitClass = UnitClass(unitId)
+	local name = UnitName(unitId)
+	
+	-- Check if warrior/paladin has aggro or druid is in bear form with aggro
+	if ((unitClass == "WARRIOR" or unitClass == "PALADIN") and self.Banzai:GetUnitAggroByUnitId(unitId)) or
+	   (unitClass == "DRUID" and self:HasBuff(unitId, "Dire Bear Form") and self.Banzai:GetUnitAggroByUnitId(unitId)) then
+		role = "TANK"
+	-- Check if player is healing
+	else
+		local isHealing = false
+		
+		-- Check single target heals
+		for target, healers in pairs(self.HealComm.Heals) do
+			for healer, info in pairs(healers) do
+				if healer == name then
+					isHealing = true
+					break
+				end
+			end
+			if isHealing then break end
+		end
+		
+		-- Check group heals
+		if not isHealing then
+			for caster, healInfo in pairs(self.HealComm.GrpHeals) do
+				if caster == name and healInfo.ctime and healInfo.ctime > GetTime() then
+					isHealing = true
+					break
+				end
+			end
+		end
+		
+		if isHealing then
+			role = "HEALER"
+		end
+	end
+	
+	return role
+end
+
+function NotGrid:HasBuff(unitId, buffName)
+	local i = 1
+	while true do
+		if not UnitBuff(unitId, i) then break end
+		
+		self.Gratuity:SetUnitBuff(unitId, i)
+		local buff = self.Gratuity:GetLine(1)
+		if not buff then break end
+		
+		if buff == buffName then
+			return true
+		end
+		
+		i = i + 1
+	end
+	return false
 end

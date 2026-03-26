@@ -3,6 +3,7 @@ local L = AceLibrary("AceLocale-2.2"):new("NotGrid")
 L:RegisterTranslations("enUS", function() return {
 ["Dead"] = true,
 ["Ghost"] = true,
+["Offline"] = true,
 ["Scroll Me!"] = true,
 
 ["Unit Width"] = true,
@@ -58,6 +59,9 @@ L:RegisterTranslations("enUS", function() return {
 ["Healcomm Text Position"] = true,
 ["Version Checking"] = true,
 ["Draggable"] = true,
+["Show Raid Icon"] = true,
+["Raid Icon Size"] = true,
+["Raid Icon Position"] = true,
 
 ["CombatEvents"] = {
 	["CHAT_MSG_SPELL_PERIODIC_PARTY_BUFFS"] = "(%a+) gains %a.+", --%a on the last just to make sure its not a digit
@@ -99,6 +103,7 @@ L:RegisterTranslations("enUS", function() return {
 L:RegisterTranslations("ruRU", function() return {
 ["Dead"] = "Мертв",
 ["Ghost"] = "Призрак",
+["Offline"] = "Офл",
 ["Scroll Me!"] = "Прокрути меня!",
 
 ["Unit Width"] = "Ширина окон",
