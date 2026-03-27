@@ -182,13 +182,14 @@ function SlashCmdList.NOTGRID(msg, editbox)
 		NotGrid.o.colorunithealthbarbgbyclass = true
 		ReloadUI()
 	elseif type(msg) == "string" and string.find(msg, "^profile") then
-		local _, args = string.match(msg, "^(profile)%s*(.*)")
+		local _, _, _, args = string.find(msg, "^(%S+)%s*(.*)")
 		local action = "list"
 		local profileName = nil
 
 		if args and args ~= "" then
 			local words = {}
-			for word in string.gmatch(args, "%S+") do
+			local wordIter = string.gfind or string.gmatch
+			for word in wordIter(args, "%S+") do
 				table.insert(words, word)
 			end
 			
