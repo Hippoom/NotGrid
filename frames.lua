@@ -451,6 +451,130 @@ function NotGrid:PositionFrames()
 	self.Compost:Reclaim(SubGroupCounts)
 end
 
+function NotGrid:GetShortName(name, maxLength)
+	if not name then
+		return ""
+	end
+
+	if not maxLength or maxLength < 1 then
+		maxLength = 1
+	end
+
+	local hasNonAscii = false
+	for i = 1, string.len(name) do
+		if string.byte(name, i) > 127 then
+			hasNonAscii = true
+			break
+		end
+	end
+
+	if hasNonAscii then
+		local chars = 1
+		if maxLength > 1 then
+			chars = 2
+		end
+
+		local bytePos = 1
+		local charCount = 0
+		while bytePos <= string.len(name) and charCount < chars do
+			local byte = string.byte(name, bytePos)
+			local charBytes = 1
+			if byte >= 240 then
+				charBytes = 4
+			elseif byte >= 224 then
+				charBytes = 3
+			elseif byte >= 192 then
+				charBytes = 2
+			end
+			bytePos = bytePos + charBytes
+			charCount = charCount + 1
+		end
+
+		return string.sub(name, 1, bytePos - 1)
+	end
+
+	-- Check if name starts with "Pepe" and truncate it
+	if string.sub(name, 1, 4) == "Pepe" then
+		return "Pepe"
+	end
+
+	-- Function to check if character is a consonant
+	local function isConsonant(char)
+		local vowels = {"a","e","i","o","u","A","E","I","O","U"}
+		for _, vowel in ipairs(vowels) do
+			if char == vowel then
+				return false
+			end
+		end
+		return true
+	end
+
+	-- Function to remove vowels one by one until name is short enough
+	local function removeVowelsUntilShort(name, maxLength)
+		local firstChar = string.sub(name, 1, 1) -- Save first character
+		local result = string.sub(name, 2) -- Remove first character
+		local vowels = {"a","e","i","o","u","A","E","I","O","U"}
+
+		-- Keep removing vowels until name is short enough
+		while string.len(result) > maxLength - 1 do -- -1 because we'll add firstChar back
+			local foundVowel = false
+			-- Find first vowel in the name
+			for i = 1, string.len(result) do
+				local char = string.sub(result, i, i)
+				for _, vowel in ipairs(vowels) do
+					if char == vowel then
+						-- Remove this vowel
+						result = string.sub(result, 1, i-1) .. string.sub(result, i+1)
+						foundVowel = true
+						break
+					end
+				end
+				if foundVowel then break end
+			end
+			-- If no more vowels found, break the loop
+			if not foundVowel then break end
+		end
+
+		return firstChar .. result -- Add first character back
+	end
+
+	-- First try removing vowels
+	local shortname = removeVowelsUntilShort(name, maxLength)
+
+	-- If still too long, take first letter, one consonant after it, and two last consonants
+	if string.len(shortname) > maxLength then
+		local firstChar = string.sub(shortname, 1, 1) -- Save first character
+		local restOfName = string.sub(shortname, 2) -- Remove first character
+		local firstConsonant = ""
+		local lastConsonants = ""
+		local consonantCount = 0
+
+		-- Get first consonant from the rest of the name
+		for i = 1, string.len(restOfName) do
+			local char = string.sub(restOfName, i, i)
+			if isConsonant(char) then
+				firstConsonant = char
+				break
+			end
+		end
+
+		-- Get last two consonants from the rest of the name
+		consonantCount = 0
+		for i = string.len(restOfName), 1, -1 do
+			if consonantCount >= 2 then break end
+			local char = string.sub(restOfName, i, i)
+			if isConsonant(char) then
+				lastConsonants = char .. lastConsonants
+				consonantCount = consonantCount + 1
+			end
+		end
+
+		shortname = firstChar .. firstConsonant .. lastConsonants
+	end
+
+	return shortname
+end
+
 function NotGrid:UNIT_MAIN(unitid)
 	local o = self.o
 	local f = self.UnitFrames[unitid]
@@ -460,87 +584,8 @@ function NotGrid:UNIT_MAIN(unitid)
 
 	if f and UnitExists(unitid) then
 		local name = UnitName(unitid)
-		local shortname = name
-		
-		-- Check if name starts with "Pepe" and truncate it
-		if string.sub(name, 1, 4) == "Pepe" then
-			shortname = "Pepe"
-		else
-			-- Function to check if character is a consonant
-			local function isConsonant(char)
-				local vowels = {"a","e","i","o","u","A","E","I","O","U"}
-				for _, vowel in ipairs(vowels) do
-					if char == vowel then
-						return false
-					end
-				end
-				return true
-			end
-			
-			-- Function to remove vowels one by one until name is short enough
-			local function removeVowelsUntilShort(name, maxLength)
-				local firstChar = string.sub(name, 1, 1) -- Save first character
-				local result = string.sub(name, 2) -- Remove first character
-				local vowels = {"a","e","i","o","u","A","E","I","O","U"}
-				
-				-- Keep removing vowels until name is short enough
-				while string.len(result) > maxLength - 1 do -- -1 because we'll add firstChar back
-					local foundVowel = false
-					-- Find first vowel in the name
-					for i = 1, string.len(result) do
-						local char = string.sub(result, i, i)
-						for _, vowel in ipairs(vowels) do
-							if char == vowel then
-								-- Remove this vowel
-								result = string.sub(result, 1, i-1) .. string.sub(result, i+1)
-								foundVowel = true
-								break
-							end
-						end
-						if foundVowel then break end
-					end
-					-- If no more vowels found, break the loop
-					if not foundVowel then break end
-				end
-				
-				return firstChar .. result -- Add first character back
-			end
-			
-			-- First try removing vowels
-			shortname = removeVowelsUntilShort(name, o.namelength)
-			
-			-- If still too long, take first letter, one consonant after it, and two last consonants
-			if string.len(shortname) > o.namelength then
-				local firstChar = string.sub(shortname, 1, 1) -- Save first character
-				local restOfName = string.sub(shortname, 2) -- Remove first character
-				local firstConsonant = ""
-				local lastConsonants = ""
-				local consonantCount = 0
-				
-				-- Get first consonant from the rest of the name
-				for i = 1, string.len(restOfName) do
-					local char = string.sub(restOfName, i, i)
-					if isConsonant(char) then
-						firstConsonant = char
-						break
-					end
-				end
-				
-				-- Get last two consonants from the rest of the name
-				consonantCount = 0
-				for i = string.len(restOfName), 1, -1 do
-					if consonantCount >= 2 then break end
-					local char = string.sub(restOfName, i, i)
-					if isConsonant(char) then
-						lastConsonants = char .. lastConsonants
-						consonantCount = consonantCount + 1
-					end
-				end
-				
-				shortname = firstChar .. firstConsonant .. lastConsonants
-			end
-		end
-		
+		local shortname = self:GetShortName(name, o.namelength)
+
 		local _,class = UnitClass(unitid)
 		local powertype = UnitPowerType(unitid)
 		local pcolor = ManaBarColor[powertype]
